@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { getToken } from '@/utils/auth'
+import { getToken, isTokenValid, removeToken } from '@/utils/auth'
+import { notifySessionExpired } from '@/utils/session'
 
 const routes = [
   {
@@ -38,17 +39,25 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
   const token = getToken()
+  const valid = !!token && isTokenValid(token)
   if (to.meta.public) {
-    if (token && to.path === '/login') {
+    if (valid && to.path === '/login') {
       next('/dashboard')
     } else {
       next()
     }
-  } else if (!token) {
-    next('/login')
-  } else {
-    next()
+    return
   }
+  if (!valid) {
+    // 存在 token 但已过期/损坏时给出提示，首次未登录则直接跳转
+    if (token) {
+      removeToken()
+      notifySessionExpired()
+    }
+    next('/login')
+    return
+  }
+  next()
 })
 
 export default router

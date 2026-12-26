@@ -3,6 +3,7 @@ package com.coldchain.config;
 import com.coldchain.common.Result;
 import com.coldchain.security.JwtAuthFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -52,6 +53,8 @@ public class SecurityConfig {
                 .accessDeniedHandler((req, res, e) ->
                     writeJson(res, objectMapper, HttpServletResponse.SC_FORBIDDEN, "无权限访问")))
             .authorizeHttpRequests(auth -> auth
+                // SSE/异步响应完成后会触发 ASYNC 分派, 原始请求已鉴权, 此处放行避免二次拦截
+                .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                 .requestMatchers("/auth/**", "/public/**").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .anyRequest().authenticated()

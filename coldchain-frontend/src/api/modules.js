@@ -1,4 +1,6 @@
 import request from './request'
+import { getToken } from '@/utils/auth'
+import { expireSession } from '@/utils/session'
 
 // 鉴权
 export const authApi = {
@@ -59,7 +61,58 @@ export const aiApi = {
   generate: (taskId) => request.post(`/ai/generate/${taskId}`),
   report: (taskId) => request.get(`/ai/report/${taskId}`),
   list: () => request.get('/ai/list'),
-  chat: (question) => request.post('/ai/chat', { question })
+  chat: (question) => request.post('/ai/chat', { question }),
+  models: () => request.get('/ai/models'),
+  chatStream: (payload, handlers) => streamChat(payload, handlers)
+}
+
+/**
+ * 以 fetch 消费后端的 SSE 流（POST 流无法使用 EventSource）
+ * @param payload {question, model, history}
+ * @param handlers {onThinking, onContent, onDone}
+ */
+async function streamChat({ question, model, history }, { onThinking, onContent, onDone } = {}) {
+  const res = await fetch('/api/ai/chat/stream', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + getToken()
+    },
+    body: JSON.stringify({ question, model, history })
+  })
+  if (!res.ok) {
+    if (res.status === 401) {
+      expireSession()
+      throw new Error('登录状态失效，请重新登录')
+    }
+    throw new Error(res.status === 403 ? '无权限执行此操作' : `请求失败(${res.status})`)
+  }
+  if (!res.body) throw new Error('当前浏览器不支持流式响应')
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const blocks = buffer.split('\n\n')
+    buffer = blocks.pop()
+    for (const block of blocks) {
+      let event = 'message'
+      let data = ''
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim()
+        else if (line.startsWith('data:')) data += line.slice(5).trim()
+      }
+      if (!data) continue
+      const chunk = JSON.parse(data)
+      if (event === 'thinking') onThinking?.(chunk.text || '')
+      else if (event === 'content') onContent?.(chunk.text || '')
+      else if (event === 'error') throw new Error(chunk.message || 'AI 调用失败')
+      else if (event === 'done') onDone?.()
+    }
+  }
 }
 
 // 批次追踪

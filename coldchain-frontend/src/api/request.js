@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
-import { getToken, removeToken } from '@/utils/auth'
-import router from '@/router'
+import { getToken } from '@/utils/auth'
+import { expireSession } from '@/utils/session'
 
 const request = axios.create({
   baseURL: '/api',
@@ -37,9 +37,7 @@ request.interceptors.response.use(
   (error) => {
     const status = error.response && error.response.status
     if (status === 401) {
-      ElMessage.error('登录已过期, 请重新登录')
-      removeToken()
-      router.push('/login')
+      expireSession()
     } else if (status >= 500) {
       ElMessage.error('服务器异常: ' + (error.response.data && error.response.data.message || error.message))
     } else if (status === 403) {

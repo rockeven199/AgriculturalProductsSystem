@@ -74,15 +74,33 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getUser, removeToken } from '@/utils/auth'
+import { getUser, removeToken, isTokenValid } from '@/utils/auth'
+import { expireSession } from '@/utils/session'
 
 const route = useRoute()
 const router = useRouter()
 const collapsed = ref(false)
 const user = getUser()
+
+let sessionTimer = null
+
+function checkSession() {
+  if (!isTokenValid()) {
+    expireSession()
+  }
+}
+
+onMounted(() => {
+  checkSession()
+  sessionTimer = setInterval(checkSession, 30000)
+})
+
+onUnmounted(() => {
+  if (sessionTimer) clearInterval(sessionTimer)
+})
 
 const routeMeta = [
   { path: 'dashboard', title: '概览', group: '冷链数据', icon: 'DataAnalysis' },
